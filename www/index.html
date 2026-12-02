@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Storm Hunter Radar</title>
+<style>
+:root{--bg:#020706;--p:#05110b;--v:#28ff78;--t:#d8ffe4;--g:#7d9c89;--b:#0a301b;--l:#164d30}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--t);font:14px system-ui,sans-serif;padding:env(safe-area-inset-top) 10px env(safe-area-inset-bottom)}
+h1{color:var(--v);font-size:20px;margin:10px 0}
+.top{display:flex;justify-content:space-between;align-items:center;gap:8px}
+#ban{padding:6px 10px;font-weight:700;font-size:12px;color:#000;background:var(--v);border-radius:3px}
+.row{display:flex;gap:6px;margin:6px 0}
+select,input,button{background:var(--b);color:var(--t);border:1px solid var(--l);border-radius:6px;padding:10px;font-size:14px}
+select,input{flex:1;min-width:0}button{color:var(--v)}
+.box{background:var(--p);border:1px solid var(--l);border-radius:8px;padding:8px;margin:8px 0}
+canvas{width:100%;display:block;touch-action:manipulation}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.m{background:#031008;border:1px solid var(--l);padding:6px 8px}.m small{display:block;color:var(--g);font-size:11px}.m b{font-size:16px}
+h3{margin:4px 0 8px;color:var(--v);font-size:13px;letter-spacing:1px}
+.al{border-left:4px solid var(--v);background:#0a1a10;padding:8px;margin:4px 0}
+#pop{display:none;position:fixed;inset:auto 10px 10px 10px;background:#031a0d;border:2px solid var(--v);border-radius:10px;padding:12px;z-index:9}
+#leg{font-size:11px;display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-top:4px}
+#leg i{display:inline-block;width:10px;height:10px;margin-right:3px}
+.foot{color:var(--g);font-size:12px}
+.tabs{display:flex;gap:4px;overflow-x:auto;margin:6px 0}.tabs button{white-space:nowrap;padding:8px 10px;font-size:13px}.tabs button.on{background:var(--v);color:#000}
+.tab{display:none}.tab.on{display:block}table{width:100%;border-collapse:collapse;font-size:12px}td,th{padding:4px;border-bottom:1px solid var(--l);text-align:right}th{color:var(--v)}td:first-child,th:first-child{text-align:left}.sc{overflow-x:auto}
+label{display:block;margin:8px 0 2px;color:var(--g);font-size:12px}
+</style></head><body>
+<div class="top"><h1>⚡ STORM HUNTER RADAR</h1><div id="ban">NORMAL</div></div>
+<div class="tabs" id="tabs"></div>
+<div class="row"><select id="ciu"></select><button id="act">Actualizar</button></div>
+<div class="row"><input id="q" placeholder="Buscar otra ciudad…"><button id="bus">Buscar</button></div>
+<section class="tab on" id="t-radar"><div class="box"><div id="hd" style="font-size:12px;margin-bottom:4px"></div>
+<canvas id="cv"></canvas>
+<div id="leg"></div>
+<div class="foot" style="text-align:center;margin-top:4px">RADAR VISUAL · DATOS OPEN-METEO · NO ES DOPPLER</div></div>
+<div class="box"><h3>CONDICIONES ACTUALES</h3><div class="grid" id="cond"></div></div>
+<div class="box"><h3>BARRIDO REGIONAL</h3><div id="bar" class="foot">—</div></div>
+<div class="box"><h3>ALERTAS</h3><div id="als"></div></div>
+</section>
+<section class="tab" id="t-pred"><div class="box"><h3>PRÓXIMAS 24 HORAS</h3><div class="sc" id="ph"></div></div><div class="box"><h3>7 DÍAS</h3><div class="sc" id="pd"></div></div></section>
+<section class="tab" id="t-ana"><div class="box"><h3>ANÁLISIS</h3><div id="an"></div></div></section>
+<section class="tab" id="t-ubi"><div class="box"><h3>FAVORITAS</h3><div id="fav"></div><button id="favb" style="margin-top:6px">☆ Marcar/quitar favorita</button></div><div class="box"><h3>TODAS LAS UBICACIONES</h3><div id="ul"></div></div></section>
+<section class="tab" id="t-ale"><div class="box"><h3>REGISTRO DE ALERTAS</h3><div id="alh"></div></div></section>
+<section class="tab" id="t-his"><div class="box"><h3>HISTORIAL (últimas 40)</h3><div class="sc" id="hi"></div><div class="row"><button id="hcsv">Copiar CSV</button><button id="hbor">Borrar</button></div></div></section>
+<section class="tab" id="t-cfg"><div class="box"><h3>CONFIGURACIÓN</h3>
+<label>Alcance del radar (km)</label><select id="c_alc"><option>50</option><option>100</option><option>150</option><option>200</option><option>300</option></select>
+<label>Puntos del barrido</label><select id="c_n"><option value="3">3×3</option><option value="5">5×5</option><option value="7">7×7</option></select>
+<label>Actualizar cada (min)</label><select id="c_int"><option>1</option><option>5</option><option>10</option><option>15</option></select>
+<label>Umbral ráfagas amarillo (km/h)</label><input id="c_raf" type="number">
+<label>Umbral CAPE amarillo (J/kg)</label><input id="c_cape" type="number">
+<div class="row"><button id="csave">Guardar</button><button id="creset">Restaurar</button></div></div></section>
+<p class="foot">Datos reales de Open-Meteo. La celda es una representación visual; no es reflectividad Doppler. Ante riesgo real consultá al <a style="color:var(--v)" href="https://www.smn.gob.ar/alertas">SMN</a>.</p>
+<div id="pop"></div>
+<script>
+const CIU={"Concordia, Entre Ríos":[-31.3929,-58.0209],"Paraná, Entre Ríos":[-31.7413,-60.5115],"Gualeguaychú, Entre Ríos":[-33.0094,-58.5172],"Concepción del Uruguay, Entre Ríos":[-32.4825,-58.2372],"Colón, Entre Ríos":[-32.2232,-58.1431],"Chajarí, Entre Ríos":[-30.7505,-57.9796],"Federación, Entre Ríos":[-30.983,-57.9175],"Buenos Aires, CABA":[-34.6037,-58.3816],"Rosario, Santa Fe":[-32.9468,-60.6393],"Santa Fe, Santa Fe":[-31.6333,-60.7]};
+const NOM=["SIN PRECIPITACIÓN","DÉBIL","LIGERA","MODERADA","FUERTE","SEVERA","GRANIZO POSIBLE"];
+const COL=["#185e37","#169cff","#28ff78","#ffe600","#ff8500","#ff2525","#b62cff"];
+const NC=["#28ff78","#ffe600","#ff8500","#ff2525","#b62cff"],NN=["NORMAL","PRECAUCIÓN","ALERTA","PELIGRO","EXTREMO"];
+const U={raf:[50,70,90,110],vie:[40,60,80,100],ll:[1,5,10,25],pr:[40,60,80,95],cape:[500,1500,2500,4000],vis:[5,2,1,.2]};
+const $=id=>document.getElementById(id),LS=(k,d)=>{try{return JSON.parse(localStorage[k])}catch(e){return d}};
+const DEF={alc:150,n:5,int:5,raf:50,cape:500};let cfg={...DEF,...LS("cfg",{})},ALC=cfg.alc,N=cfg.n,fav=LS("fav",[]),hist=LS("hist",[]),alog=LS("alog",[]),dat=null,iv=null;
+U.raf[0]=cfg.raf;U.cape[0]=cfg.cape;
+let ciudad=localStorage.ciudad||"Concordia, Entre Ríos",pos=CIU[ciudad]||CIU["Concordia, Entre Ríos"],cur=null,celdas=[],sel=null,ang=0,ultB=0;
+try{Object.assign(CIU,JSON.parse(localStorage.extra||"{}"));pos=CIU[ciudad]||pos}catch(e){}
+const nivAsc=(v,u)=>{let n=0;if(v==null)return 0;u.forEach((x,i)=>{if(v>=x)n=i+1});return n};
+const nivDesc=(v,u)=>{let n=0;if(v==null)return 0;u.forEach((x,i)=>{if(v<=x)n=i+1});return n};
+const card=d=>["N","NE","E","SE","S","SO","O","NO"][Math.round(d/45)%8];
+function nivInt(ll,c){ll=ll||0;c=c||0;if(c>=96)return 6;if(c>=95||ll>=10)return 5;if(ll>=5)return 4;if(ll>=2)return 3;if(ll>=.5)return 2;return ll>0?1:0}
+function lista(){$("ciu").innerHTML=Object.keys(CIU).map(c=>`<option ${c==ciudad?"selected":""}>${c}</option>`).join("")}
+$("leg").innerHTML=NOM.slice(1).map((n,i)=>`<span><i style="background:${COL[i+1]}"></i>${n[0]+n.slice(1).toLowerCase()}</span>`).join("");
+async function consultar(){
+  $("ban").textContent="CONECTANDO…";
+  const [la,lo]=pos;
+  try{
+    const r=await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${la}&longitude=${lo}&current=temperature_2m,apparent_temperature,relative_humidity_2m,surface_pressure,precipitation,weather_code,cloud_cover,wind_speed_10m,wind_direction_10m,wind_gusts_10m&hourly=dew_point_2m,cape,visibility,precipitation_probability,temperature_2m,precipitation,wind_gusts_10m,weather_code&daily=temperature_2m_max,temperature_2m_min,precipitation_sum,precipitation_probability_max,wind_gusts_10m_max,weather_code&forecast_days=7&wind_speed_unit=kmh&timezone=auto`);
+    const j=await r.json();cur=j.current;const h=j.hourly;
+    dat=j;const i0=Math.max(0,h.time.findIndex(t=>t.slice(0,13)>=cur.time.slice(0,13)));dat.i0=i0;cur.cape=h.cape[i0];cur.vis=h.visibility[i0]/1000;cur.dew=h.dew_point_2m[i0];cur.prob=h.precipitation_probability[i0];
+    cond();alertas();guardarHist();tabsRender();
+    if(Date.now()-ultB>6e5||celdas.length==0)barrido();
+  }catch(e){$("ban").textContent="SIN CONEXIÓN";$("ban").style.background="#ff2525"}
+}
+function cond(){const c=cur,f=(a,b,u)=>`<div class="m"><small>${a}</small><b>${b}${u}</b></div>`;
+ $("cond").innerHTML=f("Temperatura",c.temperature_2m.toFixed(1)," °C")+f("Sensación",c.apparent_temperature.toFixed(1)," °C")+f("Humedad",c.relative_humidity_2m," %")+f("Punto de rocío",cur.dew.toFixed(1)," °C")+f("Presión",Math.round(c.surface_pressure)," hPa")+f("Nubosidad",c.cloud_cover," %")+f("Viento",c.wind_speed_10m.toFixed(1)," km/h")+f("Ráfagas",c.wind_gusts_10m.toFixed(1)," km/h")+f("Viento desde",card(c.wind_direction_10m)+" ("+Math.round(c.wind_direction_10m)+"°)","")+f("Precipitación",c.precipitation.toFixed(1)," mm")+f("Visibilidad",c.vis.toFixed(1)," km")+f("CAPE",Math.round(c.cape||0)," J/kg")}
+function alertas(){const c=cur,a=[];const add=(n,t)=>n>0&&a.push([n,t]);
+ add(nivAsc(c.cape,U.cape),"Inestabilidad atmosférica (CAPE) "+Math.round(c.cape)+" J/kg");
+ add(nivAsc(c.wind_gusts_10m,U.raf),"Ráfagas de "+c.wind_gusts_10m.toFixed(0)+" km/h");
+ add(nivAsc(c.wind_speed_10m,U.vie),"Viento sostenido "+c.wind_speed_10m.toFixed(0)+" km/h");
+ add(nivAsc(c.precipitation,U.ll),"Precipitación "+c.precipitation+" mm");
+ add(nivAsc(c.prob,U.pr),"Probabilidad de precipitación "+c.prob+" %");
+ add(nivDesc(c.vis,U.vis),"Visibilidad baja "+c.vis.toFixed(1)+" km");
+ if(c.weather_code>=95)a.push([c.weather_code>=96?4:3,"Tormenta eléctrica en la zona"]);
+ a.sort((x,y)=>y[0]-x[0]);const m=a.length?a[0][0]:0;
+ a.forEach(x=>{const k=new Date().toISOString().slice(0,13)+x[1].slice(0,20);if(!alog.some(y=>y.k==k)){alog.unshift({k,t:new Date().toLocaleString(),n:x[0],x:x[1]});alog=alog.slice(0,100);localStorage.alog=JSON.stringify(alog)}});
+ $("ban").textContent=m?"⚠ "+NN[m]+": "+a[0][1].split(" ")[0]+"…":"● NORMAL";$("ban").style.background=NC[m];
+ $("als").innerHTML=a.length?a.map(x=>`<div class="al" style="border-color:${NC[x[0]]}"><b style="color:${NC[x[0]]}">${NN[x[0]]}</b><br>${x[1]}</div>`).join(""):`<div class="al">Sin alertas activas.</div>`;
+ $("hd").textContent=ciudad+" · alcance "+ALC+" km · actualizado "+new Date().toLocaleTimeString()}
+function puntos(){const m=(N/2)|0,paso=ALC*.85/m,p=[];
+ for(let j=m;j>=-m;j--)for(let i=-m;i<=m;i++){const dx=i*paso,dy=j*paso;if(Math.hypot(dx,dy)>ALC*1.02)continue;
+ p.push({lat:+(pos[0]+dy/111).toFixed(4),lon:+(pos[1]+dx/(111*Math.max(.2,Math.cos(pos[0]*Math.PI/180)))).toFixed(4),dx,dy,dist:Math.hypot(dx,dy)})}return p}
+async function barrido(){const p=puntos();$("bar").textContent="barriendo…";
+ try{const r=await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${p.map(x=>x.lat)}&longitude=${p.map(x=>x.lon)}&current=temperature_2m,relative_humidity_2m,surface_pressure,precipitation,weather_code,wind_speed_10m,wind_direction_10m,wind_gusts_10m&hourly=cape,precipitation_probability,visibility&forecast_hours=2&wind_speed_unit=kmh&timezone=auto`);
+ let j=await r.json();if(!Array.isArray(j))j=[j];
+ celdas=p.map((x,i)=>{const d=j[i].current,h=j[i].hourly;d.cape=h.cape[0];d.prob=h.precipitation_probability[0];d.vis=h.visibility[0]/1000;return{...x,d,niv:nivInt(d.precipitation,d.weather_code)}});
+ ultB=Date.now();const act=celdas.filter(c=>c.niv>0),mx=celdas.reduce((a,b)=>b.niv>a.niv?b:a,celdas[0]);
+ $("bar").innerHTML=`${celdas.length} puntos · ${act.length} con precipitación<br>Más intensa: ${NOM[mx.niv]}`}
+ catch(e){$("bar").textContent="error de red"}}
+const cv=$("cv"),g=cv.getContext("2d");
+function dibujar(){const W=cv.clientWidth,H=W;if(cv.width!=W*devicePixelRatio){cv.width=cv.height=W*devicePixelRatio}
+ g.setTransform(devicePixelRatio,0,0,devicePixelRatio,0,0);g.clearRect(0,0,W,H);
+ const cx=W/2,cy=H/2,R=W/2-24,m=cur?nivAsc(cur.cape,U.cape):0,cl=m>=2?"#ff8500":"#28ff78";
+ g.strokeStyle="#164d30";g.lineWidth=1;g.fillStyle="#2f7a4f";g.font="10px sans-serif";
+ for(let k=1;k<=5;k++){g.beginPath();g.arc(cx,cy,R*k/5,0,7);g.stroke();g.fillText(k*30+" km",cx+3,cy-R*k/5+10)}
+ g.beginPath();g.moveTo(cx-R,cy);g.lineTo(cx+R,cy);g.moveTo(cx,cy-R);g.lineTo(cx,cy+R);g.stroke();
+ for(let k=0;k<8;k++){const a=k*Math.PI/4+Math.PI/8;g.beginPath();g.moveTo(cx,cy);g.lineTo(cx+R*Math.cos(a),cy+R*Math.sin(a));g.stroke()}
+ g.strokeStyle=cl;g.lineWidth=3;g.beginPath();g.arc(cx,cy,R,0,7);g.stroke();
+ g.fillStyle="#76ffab";g.font="bold 14px sans-serif";g.textAlign="center";g.fillText("N",cx,16);g.fillText("S",cx,H-6);g.fillText("E",W-8,cy+5);g.fillText("O",9,cy+5);
+ const esc=R/ALC;
+ celdas.forEach(c=>{const x=cx+c.dx*esc,y=cy-c.dy*esc,r=R/N*.42;g.globalAlpha=c.niv?.9:.25;g.fillStyle=COL[c.niv];g.beginPath();g.arc(x,y,r,0,7);g.fill();
+  if(c==sel){g.globalAlpha=1;g.strokeStyle="#fff";g.lineWidth=2;g.stroke()}});g.globalAlpha=1;
+ for(let k=0;k<50;k++){const a=ang-k*.012;g.fillStyle=`rgba(40,255,120,${.28*(1-k/50)})`;g.beginPath();g.moveTo(cx,cy);g.arc(cx,cy,R,a-.012,a);g.fill()}
+ g.strokeStyle="#76ffab";g.lineWidth=2;g.beginPath();g.moveTo(cx,cy);g.lineTo(cx+R*Math.cos(ang),cy+R*Math.sin(ang));g.stroke();
+ g.fillStyle="#fff";g.beginPath();g.arc(cx,cy,6,0,7);g.fill();g.strokeStyle="#28ff78";g.lineWidth=3;g.stroke();
+ g.textAlign="left";g.font="bold 12px sans-serif";g.fillText(ciudad.split(",")[0].toUpperCase(),cx+10,cy-8);
+ if(!celdas.length){g.fillStyle="#7d9c89";g.textAlign="center";g.font="bold 14px sans-serif";g.fillText("ESPERANDO DATOS…",cx,cy+R/2)}
+ ang+=.035;requestAnimationFrame(dibujar)}
+cv.addEventListener("click",e=>{const b=cv.getBoundingClientRect(),W=b.width,R=W/2-24,esc=R/ALC,x=e.clientX-b.left-W/2,y=e.clientY-b.top-W/2;
+ let best=null,bd=1e9;celdas.forEach(c=>{const d=Math.hypot(c.dx*esc-x,-c.dy*esc-y);if(d<bd){bd=d;best=c}});
+ if(best&&bd<R/N*.6){sel=best;const d=best.d;$("pop").style.display="block";
+ $("pop").innerHTML=`<b style="color:${COL[best.niv]}">${NOM[best.niv]}</b> · a ${best.dist.toFixed(0)} km<br>Temp ${d.temperature_2m}°C · Hum ${d.relative_humidity_2m}% · Presión ${Math.round(d.surface_pressure)} hPa<br>Precip ${d.precipitation} mm · Prob ${d.prob??"--"}%<br>Viento ${d.wind_speed_10m} km/h ${card(d.wind_direction_10m)} · Ráfagas ${d.wind_gusts_10m}<br>CAPE ${Math.round(d.cape||0)} J/kg · Visib ${d.vis?.toFixed(1)} km<br><button onclick="$('pop').style.display='none'" style="margin-top:8px">Cerrar</button>`}});
+$("ciu").onchange=e=>{ciudad=e.target.value;localStorage.ciudad=ciudad;pos=CIU[ciudad];celdas=[];consultar()};
+$("act").onclick=()=>{celdas=[];consultar()};
+$("bus").onclick=async()=>{const q=$("q").value.trim();if(!q)return;
+ try{const r=await(await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(q)}&count=1&language=es`)).json();const x=r.results&&r.results[0];
+ if(!x)return alert("No se encontró la ciudad");const n=`${x.name}, ${x.admin1||x.country}`;CIU[n]=[x.latitude,x.longitude];
+ const ex=JSON.parse(localStorage.extra||"{}");ex[n]=CIU[n];localStorage.extra=JSON.stringify(ex);ciudad=n;pos=CIU[n];localStorage.ciudad=n;lista();celdas=[];consultar()}catch(e){alert("Error de red")}};
+const TN={radar:"📡 Radar",pred:"Predicción",ana:"Análisis",ubi:"Ubicaciones",ale:"Alertas",his:"Historial",cfg:"Configuración"};
+$("tabs").innerHTML=Object.keys(TN).map(k=>`<button data-t="${k}" class="${k=="radar"?"on":""}">${TN[k]}</button>`).join("");
+$("tabs").onclick=e=>{const k=e.target.dataset.t;if(!k)return;document.querySelectorAll(".tab").forEach(x=>x.classList.toggle("on",x.id=="t-"+k));document.querySelectorAll("#tabs button").forEach(b=>b.classList.toggle("on",b.dataset.t==k));tabsRender()};
+const WC={0:"Despejado",1:"Mayorm. despejado",2:"Parc. nublado",3:"Nublado",45:"Niebla",51:"Llovizna",53:"Llovizna",55:"Llovizna fuerte",61:"Lluvia débil",63:"Lluvia",65:"Lluvia fuerte",80:"Chubascos",81:"Chubascos",82:"Chubascos viol.",95:"Tormenta",96:"Tormenta+granizo",99:"Tormenta+granizo"};
+const DIAS=["Dom","Lun","Mar","Mié","Jue","Vie","Sáb"];
+function guardarHist(){const c=cur;hist.push({t:new Date().toISOString(),c:ciudad,T:c.temperature_2m,H:c.relative_humidity_2m,P:Math.round(c.surface_pressure),R:c.precipitation,G:c.wind_gusts_10m,CAPE:Math.round(c.cape||0)});hist=hist.slice(-500);localStorage.hist=JSON.stringify(hist)}
+function tabsRender(){if(!dat)return;const h=dat.hourly,i0=dat.i0,d=dat.daily;
+ let r="<table><tr><th>Hora</th><th>°C</th><th>Prob</th><th>mm</th><th>Ráf</th><th>CAPE</th></tr>";
+ for(let i=i0;i<i0+24&&i<h.time.length;i++)r+=`<tr><td>${h.time[i].slice(11,16)}</td><td>${h.temperature_2m[i]}</td><td style="color:${NC[nivAsc(h.precipitation_probability[i],U.pr)]}">${h.precipitation_probability[i]}%</td><td>${h.precipitation[i]}</td><td style="color:${NC[nivAsc(h.wind_gusts_10m[i],U.raf)]}">${Math.round(h.wind_gusts_10m[i])}</td><td style="color:${NC[nivAsc(h.cape[i],U.cape)]}">${Math.round(h.cape[i]||0)}</td></tr>`;
+ $("ph").innerHTML=r+"</table>";
+ r="<table><tr><th>Día</th><th>Clima</th><th>Mín/Máx</th><th>mm</th><th>Ráf</th></tr>";
+ d.time.forEach((t,i)=>r+=`<tr><td>${DIAS[new Date(t+"T12:00").getDay()]} ${t.slice(8)}</td><td>${WC[d.weather_code[i]]||d.weather_code[i]}</td><td>${Math.round(d.temperature_2m_min[i])}/${Math.round(d.temperature_2m_max[i])}°</td><td>${d.precipitation_sum[i]}</td><td>${Math.round(d.wind_gusts_10m_max[i])}</td></tr>`);
+ $("pd").innerHTML=r+"</table>";
+ const c=cur,idx=Math.max(0,Math.round(100*Math.min(1,(c.cape||0)/4000)*.5+Math.min(1,c.wind_gusts_10m/110)*30+Math.min(1,(c.prob||0)/100)*20)),mx=a=>Math.max(...a.slice(i0,i0+6).map(x=>x||0));
+ $("an").innerHTML=`<div class="m"><small>Índice de riesgo</small><b>${Math.min(100,idx)} / 100</b></div><div class="grid" style="margin-top:6px"><div class="m"><small>CAPE máx 6 h</small><b>${Math.round(mx(h.cape))}</b></div><div class="m"><small>Ráfaga máx 6 h</small><b>${Math.round(mx(h.wind_gusts_10m))} km/h</b></div><div class="m"><small>Lluvia máx 6 h</small><b>${mx(h.precipitation)} mm</b></div><div class="m"><small>Prob. máx 6 h</small><b>${mx(h.precipitation_probability)} %</b></div></div>`;
+ const f=fav.map(n=>`<div class="al" data-c="${n}">★ ${n}</div>`).join("")||"Sin favoritas.";$("fav").innerHTML=f;
+ $("ul").innerHTML=Object.keys(CIU).map(n=>`<div class="al" data-c="${n}">${fav.includes(n)?"★ ":""}${n}</div>`).join("");
+ $("alh").innerHTML=alog.length?alog.map(x=>`<div class="al" style="border-color:${NC[x.n]}"><b style="color:${NC[x.n]}">${NN[x.n]}</b> · ${x.t}<br>${x.x}</div>`).join(""):"Sin alertas registradas.";
+ let q="<table><tr><th>Hora</th><th>°C</th><th>Hum</th><th>hPa</th><th>mm</th><th>Ráf</th><th>CAPE</th></tr>";
+ hist.slice(-40).reverse().forEach(x=>q+=`<tr><td>${x.t.slice(5,16).replace("T"," ")}</td><td>${x.T}</td><td>${x.H}</td><td>${x.P}</td><td>${x.R}</td><td>${x.G}</td><td>${x.CAPE}</td></tr>`);$("hi").innerHTML=q+"</table>";
+ $("c_alc").value=cfg.alc;$("c_n").value=cfg.n;$("c_int").value=cfg.int;$("c_raf").value=cfg.raf;$("c_cape").value=cfg.cape}
+document.addEventListener("click",e=>{const c=e.target.dataset&&e.target.dataset.c;if(c&&CIU[c]){ciudad=c;pos=CIU[c];localStorage.ciudad=c;celdas=[];lista();consultar();$("tabs").querySelector("[data-t=radar]").click()}});
+$("favb").onclick=()=>{fav=fav.includes(ciudad)?fav.filter(x=>x!=ciudad):[...fav,ciudad];localStorage.fav=JSON.stringify(fav);tabsRender()};
+$("hcsv").onclick=()=>{const t="fecha,ciudad,temp,hum,presion,lluvia,rafaga,cape\n"+hist.map(x=>Object.values(x).join(",")).join("\n");navigator.clipboard&&navigator.clipboard.writeText(t).then(()=>alert("CSV copiado"))};
+$("hbor").onclick=()=>{if(confirm("¿Borrar historial?")){hist=[];localStorage.hist="[]";tabsRender()}};
+$("csave").onclick=()=>{cfg={alc:+$("c_alc").value,n:+$("c_n").value,int:+$("c_int").value,raf:+$("c_raf").value,cape:+$("c_cape").value};localStorage.cfg=JSON.stringify(cfg);location.reload()};
+$("creset").onclick=()=>{localStorage.removeItem("cfg");location.reload()};
+lista();consultar();setInterval(consultar,cfg.int*6e4);requestAnimationFrame(dibujar);
+</script></body></html>
